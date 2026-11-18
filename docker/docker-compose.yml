@@ -1,0 +1,28 @@
+version: "3.9"
+
+services:
+  sandbox:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "9222:9222"       # CDP endpoint
+    environment:
+      - DISPLAY=:99
+    volumes:
+      - ../traces:/app/traces          # Persist trajectory traces
+      - ../benchmark:/app/benchmark    # Persist benchmark reports
+    restart: unless-stopped
+
+  benchmark:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: >
+      sh -c "npm run benchmark"
+    volumes:
+      - ../benchmark:/app/benchmark
+    depends_on:
+      - sandbox
+    profiles:
+      - benchmark

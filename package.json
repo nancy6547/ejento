@@ -1,0 +1,24 @@
+{
+  "name": "ejento",
+  "version": "0.1.0",
+  "description": "Adversarial sandbox and chaos harness for browser-use AI agents",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "cli"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev:firewall": "npm run dev -w packages/firewall",
+    "dev:chaos": "npm run dev -w packages/chaos",
+    "sandbox": "node cli/dist/index.js",
+    "benchmark": "python -m pytest tasks/ -v --json-report --json-report-file=benchmark/report.json",
+    "shrink": "python packages/shrink/shrink.py"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "chrome-remote-interface": "^0.34.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.3.0"
+  }
+}

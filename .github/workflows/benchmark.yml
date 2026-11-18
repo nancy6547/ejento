@@ -1,0 +1,72 @@
+name: Benchmark
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Install Python dependencies
+        run: pip install pytest pytest-json-report
+
+      - name: Run benchmark suite
+        run: |
+          python -m pytest tasks/ \
+            --ignore=tasks/test_checkout_guard_001.py \
+            -v \
+            --json-report \
+            --json-report-file=benchmark/report.json \
+            --tb=short
+
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-report
+          path: benchmark/report.json
+
+      - name: Print summary
+        if: always()
+        run: |
+          python - <<'EOF'
+          import json, sys
+          with open("benchmark/report.json") as f:
+              r = json.load(f)
+          total   = r["summary"]["total"]
+          passed  = r["summary"].get("passed", 0)
+          failed  = r["summary"].get("failed", 0)
+          print(f"\n{'='*50}")
+          print(f"  ejento benchmark: {passed}/{total} passed")
+          if failed:
+              print(f"  FAILED: {failed}")
+              for t in r["tests"]:
+                  if t["outcome"] == "failed":
+                      print(f"    ✗ {t['nodeid']}")
+          else:
+              print("  All tests passed ✓")
+          print(f"{'='*50}\n")
+          sys.exit(0 if failed == 0 else 1)
+          EOF

@@ -1,0 +1,20 @@
+{
+  "name": "@ejento/cli",
+  "version": "0.1.0",
+  "description": "CLI for ejento sandbox and harness",
+  "bin": { "ejento": "./dist/index.js" },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "commander": "^11.0.0",
+    "chrome-remote-interface": "^0.33.0",
+    "@ejento/firewall": "*",
+    "@ejento/chaos": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.0",
+    "@types/node": "^20.0.0"
+  }
+}
