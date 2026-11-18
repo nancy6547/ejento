@@ -13,12 +13,14 @@
     "dev:chaos": "npm run dev -w packages/chaos",
     "sandbox": "node cli/dist/index.js",
     "benchmark": "python -m pytest tasks/ -v --json-report --json-report-file=benchmark/report.json",
-    "shrink": "python packages/shrink/shrink.py"
+    "shrink": "python packages/shrink/shrink.py",
+    "test:e2e": "node --test e2e/"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
     "chrome-remote-interface": "^0.34.0",
     "ts-node": "^10.9.0",
-    "typescript": "^5.3.0"
+    "typescript": "^5.3.0",
+    "playwright": "^1.49.0"
   }
 }

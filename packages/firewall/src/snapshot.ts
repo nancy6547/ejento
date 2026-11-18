@@ -76,8 +76,9 @@ export class SnapshotEngine {
     }
 
     // 1. Navigate back to snapshot URL first (prevents origin mismatch)
+    // (Page.loadEventFired is an event, not a command, so poll readyState instead.)
     await cdpClient.send("Page.navigate", { url: snap.url });
-    await cdpClient.send("Page.loadEventFired", {});
+    await this.waitForLoad(cdpClient);
 
     // 2. Clear all current cookies
     await cdpClient.send("Network.clearBrowserCookies");
@@ -278,6 +279,23 @@ export class SnapshotEngine {
       returnByValue: true,
     });
     return (result as { value: string }).value;
+  }
+
+  private async waitForLoad(cdp: CDPClient, timeoutMs = 10_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const { result } = await cdp.send("Runtime.evaluate", {
+          expression: "document.readyState",
+          returnByValue: true,
+        });
+        if ((result as { value?: string }).value === "complete") return;
+      } catch {
+        // the old execution context is gone while the page navigates; retry
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error(`Page did not finish loading within ${timeoutMs} ms`);
   }
 
   private async getContextIdForOrigin(

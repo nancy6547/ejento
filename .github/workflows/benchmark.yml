@@ -35,7 +35,6 @@ jobs:
       - name: Run benchmark suite
         run: |
           python -m pytest tasks/ \
-            --ignore=tasks/test_checkout_guard_001.py \
             -v \
             --json-report \
             --json-report-file=benchmark/report.json \
@@ -70,3 +69,16 @@ jobs:
           print(f"{'='*50}\n")
           sys.exit(0 if failed == 0 else 1)
           EOF
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - run: npm install
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
