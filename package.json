@@ -14,7 +14,7 @@
     "sandbox": "node cli/dist/index.js",
     "benchmark": "python -m pytest tasks/ -v --json-report --json-report-file=benchmark/report.json",
     "shrink": "python packages/shrink/shrink.py",
-    "test:e2e": "node --test e2e/"
+    "test:e2e": "node --test e2e/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

@@ -40,7 +40,19 @@ Run a browser agent against a real Chromium without letting it buy anything, del
 | real `<form method=post>` submit | 0 requests reached the server |
 | `localStorage` changed during a blocked step | rolled back to the pre-step value |
 
-6/6 pass, stable over repeated runs. Writing these tests found a real bug: rollback called `Page.loadEventFired`, which is a CDP *event*, not a command, so every rollback threw. It now waits for `document.readyState`.
+`e2e/browser.e2e.test.js` attaches the way a hosted browser is used: ejento connects to the **browser-level** CDP endpoint while the agent drives the same browser over its own connection.
+
+| Check | Result |
+|---|---|
+| tab already open before ejento attached | checkout POST blocked, 0 reached the server |
+| new tab that POSTs the moment it loads | blocked, 0 reached the server |
+| popup from `window.open` | blocked, 0 reached the server |
+| cross-origin iframe in its own process | blocked, 0 reached the server |
+| hosted `wss://...?token=` endpoint | used as given, token kept |
+
+With auto-attach turned off, the new-tab, popup and iframe checks all fail, so they test the real thing.
+
+12/12 pass, stable over repeated runs. Writing these tests found a real bug: rollback called `Page.loadEventFired`, which is a CDP *event*, not a command, so every rollback threw. It now waits for `document.readyState`.
 
 The `tasks/` suite (68 pytest checks) exercises the trace format, failure classifier and shrinker with a **simulated agent** fixture, not a live LLM agent. Running live agents (Browser Use, Stagehand) through the chaos engine is the next step.
 
@@ -119,7 +131,23 @@ chromium --remote-debugging-port=9222 --no-sandbox
 npx ejento sandbox --port 9222 --verbose
 ```
 
-Point your agent at the same Chrome. Every mutating request is now intercepted.
+Point your agent at the same Chrome. Every mutating request is now intercepted, in every tab, popup and iframe, including ones opened after ejento attached.
+
+**Hosted browser** (Browserbase, Steel, Tilion, ...): pass its CDP endpoint instead of a port. ejento attaches next to your agent on the same remote browser; the token in the URL is never printed.
+
+```bash
+npx ejento sandbox --cdp-url "wss://your-browser-host/session?token=..."
+```
+
+From code:
+
+```ts
+import { armBrowser } from "@ejento/firewall";
+const fw = await armBrowser({ cdpUrl: process.env.CDP_URL! });
+// ...run the agent against the same browser...
+console.log(fw.getSession().blockedRequests.length);
+await fw.close();
+```
 
 ### 4. Arm chaos (optional — for adversarial testing)
 

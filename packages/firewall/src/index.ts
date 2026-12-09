@@ -13,6 +13,7 @@
 export * from "./types";
 export { SnapshotEngine } from "./snapshot";
 export { RequestInterceptor } from "./interceptor";
+export { armBrowser, resolveBrowserWsUrl, type BrowserFirewall } from "./browser";
 
 import CDP from "chrome-remote-interface";
 import {

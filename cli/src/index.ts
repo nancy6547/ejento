@@ -4,13 +4,14 @@
  *
  * Usage:
  *   ejento sandbox --port 9222 --verbose
+ *   ejento sandbox --cdp-url wss://hosted-browser.example/session?token=... 
  *   ejento benchmark --tasks tasks/ --report benchmark/
  *   ejento inject --url http://localhost:3000 --all
  *   ejento shrink --trace traces/run_001.json --output traces/min.json --pytest tasks/
  */
 
 import { program } from "commander";
-import { createFirewall } from "../../packages/firewall/src/index";
+import { armBrowser, DEFAULT_FIREWALL_CONFIG } from "../../packages/firewall/src/index";
 import { createChaosHarness } from "../../packages/chaos/src/index";
 import * as fs from "fs";
 import * as path from "path";
@@ -29,24 +30,28 @@ program
   .command("sandbox")
   .description("Start the CDP firewall sandbox (attach to a running Chrome)")
   .option("-p, --port <port>", "Chrome remote debugging port", "9222")
+  .option("--cdp-url <url>", "Browser CDP endpoint instead of a local port: http(s)://host:port, or a ws(s):// URL from a hosted browser")
   .option("-v, --verbose", "Log every intercepted request", false)
   .option("--allow <patterns...>", "URL patterns to allowlist (regex)")
   .option("--block <patterns...>", "Additional URL patterns to block (regex)")
   .option("--snapshot-dir <dir>", "Directory to persist state snapshots")
   .option("--no-forms", "Block form submissions")
   .action(async (opts) => {
-    console.log(`\n🛡  ejento sandbox starting on port ${opts.port}...\n`);
+    const cdpUrl = opts.cdpUrl ?? `http://127.0.0.1:${opts.port}`;
+    // Never print a hosted endpoint's token
+    console.log(`\n🛡  ejento sandbox attaching to ${cdpUrl.replace(/([?&](token|apiKey|key)=)[^&]+/gi, "$1***")}...\n`);
 
-    const fw = await createFirewall({
-      cdpUrl: `ws://localhost:${opts.port}/json`,
+    const fw = await armBrowser({
+      cdpUrl,
       verbose: opts.verbose,
-      allowlist: opts.allow ?? [],
-      blocklist: opts.block ?? [],
+      allowlist: opts.allow ?? DEFAULT_FIREWALL_CONFIG.allowlist,
+      blocklist: [...DEFAULT_FIREWALL_CONFIG.blocklist, ...(opts.block ?? [])],
       snapshotDir: opts.snapshotDir,
       blockForms: opts.forms !== false,
     });
 
-    console.log("✅ Firewall attached. Intercepting all mutating requests.");
+    const tabs = [...fw.targets.values()].filter((t) => t.type === "page").length;
+    console.log(`✅ Firewall armed on ${tabs} open tab(s). New tabs, popups and iframes are armed as they open.`);
     console.log("   Press Ctrl+C to stop.\n");
 
     process.on("SIGINT", async () => {
@@ -173,8 +178,6 @@ program
 
     execSync(`python packages/shrink/shrink.py ${args}`, { stdio: "inherit" });
   });
-
-program.parse();
 
 // ── wrap command (MCP Proxy) ─────────────────────────────────────────────────
 

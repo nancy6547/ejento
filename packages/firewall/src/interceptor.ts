@@ -40,7 +40,19 @@ export class RequestInterceptor {
    * Attach to a CDP client and enable request interception.
    * Must be called before the agent starts.
    */
-  async attach(cdp: CDPClient): Promise<void> {
+  async attach(cdp: CDPClient, opts: { pageDomains?: boolean } = {}): Promise<void> {
+    const pageDomains = opts.pageDomains ?? true;
+
+    // Listen before enabling, so no paused request is ever missed
+    cdp.on("Fetch.requestPaused", async (event: any) => {
+      try {
+        await this.handleRequest(cdp, event);
+      } catch (err: any) {
+        // The target may have closed while the request was paused
+        if (this.config.verbose) console.warn(`[Firewall] could not resolve ${event?.request?.url}: ${err.message}`);
+      }
+    });
+
     // Enable Fetch domain with pattern matching all URLs
     await cdp.send("Fetch.enable", {
       patterns: [
@@ -49,16 +61,14 @@ export class RequestInterceptor {
       handleAuthRequests: false,
     });
 
+    // Workers have no Page domain and may not have Network
+    if (!pageDomains) return;
+
     // Enable Network domain for cookies
     await cdp.send("Network.enable");
 
     // Enable Page domain for form interception
     await cdp.send("Page.enable");
-
-    // Handle every intercepted request
-    cdp.on("Fetch.requestPaused", async (event: any) => {
-      await this.handleRequest(cdp, event);
-    });
 
     // Intercept form submissions via CDP JavaScript dialog interception
     if (this.config.blockForms) {
