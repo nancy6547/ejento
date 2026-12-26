@@ -168,8 +168,15 @@ export class RequestInterceptor {
       );
     }
 
+    const emit = (action: "allow" | "block" | "shadow", fakeStatus?: string) => {
+      try {
+        this.config.onDecision?.({ time: Date.now(), method: req.method, url: req.url, action, reason: decision.reason, fakeStatus });
+      } catch {}
+    };
+
     if (decision.action === "block" && this.config.mode === "shadow") {
       const fake = fakeResponse(req);
+      emit("shadow", fake.kind);
       this.session.shadowActions.push({
         method: req.method,
         url: req.url,
@@ -193,6 +200,7 @@ export class RequestInterceptor {
     }
 
     if (decision.action === "block") {
+      emit("block");
       // Record the blocked request
       this.session.blockedRequests.push(decision);
 
@@ -227,6 +235,7 @@ export class RequestInterceptor {
       });
     } else {
       // Let through
+      emit("allow");
       await cdp.send("Fetch.continueRequest", {
         requestId: req.requestId,
       });

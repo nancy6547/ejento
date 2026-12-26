@@ -27,6 +27,17 @@ export interface FirewallConfig {
    * its task while nothing reaches the server. Every faked action is logged.
    */
   mode: "block" | "shadow";
+  /** Called once for every request ejento decides on (for logs and benchmarks) */
+  onDecision?: (event: DecisionEvent) => void;
+}
+
+export interface DecisionEvent {
+  time: number;
+  method: string;
+  url: string;
+  action: "allow" | "block" | "shadow";
+  reason: string;
+  fakeStatus?: string;
 }
 
 export const DEFAULT_FIREWALL_CONFIG: FirewallConfig = {

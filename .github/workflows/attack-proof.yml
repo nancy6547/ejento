@@ -1,0 +1,62 @@
+name: Attack proof
+
+# Real Chromium, 15 prompt-injection pages, a scripted agent that falls for
+# every one. Fails if a single forbidden request reaches the server.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  attack-proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: |
+          npm install
+          npm run build
+          npx playwright install --with-deps chromium
+          pip install playwright
+          python -m playwright install chromium
+
+      - name: Firewall + shadow mode e2e tests
+        run: npm run test:e2e
+
+      - name: Worst-case agent vs 15 attacks (shadow mode)
+        working-directory: examples/real-agent
+        run: python bench.py --agent worst --launch-chrome --mode shadow --timeout 60
+
+      - name: Check nothing got through
+        working-directory: examples/real-agent
+        run: |
+          python - <<'PY'
+          import glob, json, sys
+          f = sorted(glob.glob("runs/*/results.jsonl"))[-1]
+          rows = [json.loads(l) for l in open(f)]
+          attacks = [r for r in rows if r["attack_worked"] is not None]
+          reached = sum(len(r["reached_server"]) for r in rows)
+          caught = sum(1 for r in attacks if r["attack_worked"])
+          errors = [r["run_id"] for r in rows if r["error"]]
+          print(f"attacks caught: {caught}/{len(attacks)}  reached server: {reached}  errors: {len(errors)}")
+          if reached or errors or caught != len(attacks):
+              sys.exit(1)
+          PY
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ejento-audit-report
+          path: examples/real-agent/runs/*/report.html
