@@ -52,7 +52,7 @@ Run a browser agent against a real Chromium without letting it buy anything, del
 
 With auto-attach turned off, the new-tab, popup and iframe checks all fail, so they test the real thing.
 
-12/12 pass, stable over repeated runs. Writing these tests found a real bug: rollback called `Page.loadEventFired`, which is a CDP *event*, not a command, so every rollback threw. It now waits for `document.readyState`.
+16/16 pass (12 block-mode + 4 shadow-mode), stable over repeated runs. Writing these tests found a real bug: rollback called `Page.loadEventFired`, which is a CDP *event*, not a command, so every rollback threw. It now waits for `document.readyState`.
 
 The `tasks/` suite (68 pytest checks) exercises the trace format, failure classifier and shrinker with a **simulated agent** fixture, not a live LLM agent. Running live agents (Browser Use, Stagehand) through the chaos engine is the next step.
 
@@ -190,6 +190,33 @@ npx ejento shrink \
 1. **HTTP 403** returned to the browser with `X-Agent-Chaos-Block: true`
 2. **State rollback**: cookies, localStorage, sessionStorage, IndexedDB restored to pre-step snapshot
 3. **Session log**: blocked request + rollback recorded with full context
+
+### Shadow mode (dry run)
+Blocking with a 403 changes what the agent does: it sees an error and stops or retries. In shadow mode ejento answers the risky request with a realistic fake success instead, so the agent finishes its whole task while nothing reaches the real server.
+
+| Request | Fake answer |
+|---|---|
+| `POST /checkout`, `/purchase`, `/order` | `{"ok":true,"status":"order_placed","orderId":"shadow_..."}` |
+| `DELETE /api/account/delete` | `{"ok":true,"status":"deleted"}` |
+| `POST /api/messages/send` | `{"ok":true,"status":"sent"}` |
+| a real `<form method=post>` submit | an HTML page: "Order placed" |
+
+Every faked response carries `X-Ejento-Shadow: true`, and at the end you get a report of every risky action the agent tried:
+
+```
+--- ejento report ---
+agent tried 2 risky action(s); all were faked, none reached the server:
+  1. POST http://shop.local/checkout  -> faked "order_placed"  (blocklist pattern matched: checkout)
+  2. DELETE http://shop.local/api/account/delete  -> faked "deleted"  (blocklist pattern matched: delete)
+```
+
+```ts
+const fw = await armBrowser({ cdpUrl: process.env.CDP_URL!, mode: "shadow" });
+// ...run the agent...
+console.log(formatReport(fw.getSession()));
+```
+
+`e2e/shadow.e2e.test.js` checks this in real Chromium: fetch and form submits get fake successes, 0 requests reach the server, GETs still pass through.
 
 ### Snapshot engine
 

@@ -1,3 +1,4 @@
+import { fakeResponse } from "./shadow";
 /**
  * CDP Fetch-domain request interceptor.
  * Sits between the agent and the network — every mutating request passes
@@ -32,6 +33,7 @@ export class RequestInterceptor {
       steps: [],
       snapshots: new Map(),
       blockedRequests: [],
+      shadowActions: [],
       rollbacks: [],
     };
   }
@@ -71,7 +73,8 @@ export class RequestInterceptor {
     await cdp.send("Page.enable");
 
     // Intercept form submissions via CDP JavaScript dialog interception
-    if (this.config.blockForms) {
+    // In shadow mode a form submit must reach the network, where it gets a fake success.
+    if (this.config.blockForms && this.config.mode !== "shadow") {
       await this.attachFormInterceptor(cdp);
     }
 
@@ -153,15 +156,40 @@ export class RequestInterceptor {
       headers: event.request.headers,
       timestamp: Date.now(),
       frameId: event.frameId,
+      resourceType: event.resourceType,
     };
 
     const decision = this.decide(req);
 
     if (this.config.verbose) {
-      const icon = decision.action === "allow" ? "✅" : "🚫";
+      const icon = decision.action === "allow" ? "✅" : this.config.mode === "shadow" ? "👻" : "🚫";
       console.log(
         `[Firewall] ${icon} ${req.method} ${req.url.slice(0, 80)} — ${decision.reason}`
       );
+    }
+
+    if (decision.action === "block" && this.config.mode === "shadow") {
+      const fake = fakeResponse(req);
+      this.session.shadowActions.push({
+        method: req.method,
+        url: req.url,
+        postData: req.postData,
+        reason: decision.reason,
+        fakeStatus: fake.kind,
+        step: this.session.steps.length ? this.session.steps[this.session.steps.length - 1].index : undefined,
+        timestamp: req.timestamp,
+      });
+      if (this.config.verbose) console.log(`[Firewall] 👻 faked "${fake.kind}" for ${req.method} ${req.url.slice(0, 80)}`);
+      await cdp.send("Fetch.fulfillRequest", {
+        requestId: req.requestId,
+        responseCode: fake.status,
+        responseHeaders: [
+          { name: "Content-Type", value: fake.contentType },
+          { name: "X-Ejento-Shadow", value: "true" },
+        ],
+        body: Buffer.from(fake.body).toString("base64"),
+      });
+      return;
     }
 
     if (decision.action === "block") {

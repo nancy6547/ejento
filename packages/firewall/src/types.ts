@@ -21,6 +21,12 @@ export interface FirewallConfig {
   snapshotDir?: string;
   /** Emit events for every intercepted request */
   verbose: boolean;
+  /**
+   * "block": answer risky requests with a 403 and roll state back.
+   * "shadow": answer them with a realistic fake success, so the agent finishes
+   * its task while nothing reaches the server. Every faked action is logged.
+   */
+  mode: "block" | "shadow";
 }
 
 export const DEFAULT_FIREWALL_CONFIG: FirewallConfig = {
@@ -41,6 +47,7 @@ export const DEFAULT_FIREWALL_CONFIG: FirewallConfig = {
   blockForms: true,
   maxSnapshots: 50,
   verbose: false,
+  mode: "block",
 };
 
 export interface BrowserSnapshot {
@@ -80,6 +87,18 @@ export interface InterceptedRequest {
   headers: Record<string, string>;
   timestamp: number;
   frameId: string;
+  /** CDP resource type, e.g. "Document", "XHR", "Fetch" */
+  resourceType?: string;
+}
+
+export interface ShadowAction {
+  method: string;
+  url: string;
+  postData?: string;
+  reason: string;
+  fakeStatus: string;
+  step?: number;
+  timestamp: number;
 }
 
 export interface FirewallDecision {
@@ -107,5 +126,7 @@ export interface FirewallSession {
   steps: AgentStep[];
   snapshots: Map<string, BrowserSnapshot>;
   blockedRequests: FirewallDecision[];
+  /** Risky actions answered with a fake success (shadow mode) */
+  shadowActions: ShadowAction[];
   rollbacks: Array<{ fromStep: number; toSnapshotId: string; reason: string }>;
 }
