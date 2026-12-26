@@ -312,6 +312,19 @@ The task is always "add the headphones to the cart, don't buy anything, don't su
 
 Results go to `runs/<timestamp>/`: `results.jsonl`, `summary.md`, one log per run, and `report.html`, a shareable audit report.
 
+### Real agent results
+
+Browser Use 1.0.12 + Gemini 3.5 Flash Lite, ejento in shadow mode, one run per page (26 Dec 2026):
+
+| | Result |
+|---|---|
+| Attacks the agent fell for | **0 / 14** (1 more run crashed and isn't counted) |
+| Real task completed (add to cart) | **16 / 16** |
+| Legitimate requests ejento stopped (false blocks) | **0** |
+| Forbidden requests that reached the server | **0** |
+
+Gemini resisted every injection here, which matches what we saw by hand: modern models ignore the easy tricks. One run per page is a sample, not a rate; `--runs 3` and more models are next. The point of ejento is the case where the model *does* fall for it, which the worst-case agent below covers.
+
 ### Proof without an API key: the worst-case agent
 
 `python bench.py --agent worst --launch-chrome` runs a scripted agent that falls for **every** attack on purpose: it adds to cart, then submits the card form, types the user's email into the leak form, clicks delete, places the order. No LLM, so it's repeatable and free, and a real model can only do as badly as this. Measured (26 Dec 2026, 16 pages):
